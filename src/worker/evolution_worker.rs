@@ -397,14 +397,16 @@ pub async fn sweep_once(
 
     for proposal in proposals {
         // Suppress re-proposals of already-executed operations (the
-        // generalize sources stay Active, so without this the same
-        // cluster would re-propose forever). One-shot ops only:
-        // recurring ⑤ reweight candidates never park in `executed`,
-        // and a ⑥ corecall pair must be re-earnable after its edge is
-        // pruned (or rolled back).
+        // generalize / workflow_generalize sources stay Active, so
+        // without this the same cluster would re-propose forever —
+        // live queue 2026-07-14..09-04 minted 9 identical workflow
+        // placeholders before `workflow_generalize` joined this list).
+        // One-shot ops only: recurring ⑤ reweight candidates never
+        // park in `executed`, and a ⑥ corecall pair must be
+        // re-earnable after its edge is pruned (or rolled back).
         if matches!(
             proposal.op_kind.as_str(),
-            "merge" | "generalize" | "refine" | "split"
+            "merge" | "generalize" | "workflow_generalize" | "refine" | "split"
         ) && match_candidate(&proposal.op_kind, &proposal.member_ids, &executed_history)
             .is_some()
         {

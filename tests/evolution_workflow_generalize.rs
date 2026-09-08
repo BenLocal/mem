@@ -221,6 +221,66 @@ async fn sibling_cluster_reroutes_merge_into_workflow_generalize() {
     );
 }
 
+/// Regression (live queue 2026-07-14..09-04): the re-proposal suppression
+/// list named only merge/generalize/refine/split, so an executed
+/// `workflow_generalize` candidate never absorbed the detector's next
+/// identical proposal — the same sibling cluster minted a fresh, byte-
+/// identical placeholder every K sweeps (9 copies piled up in review).
+#[tokio::test(flavor = "multi_thread")]
+async fn executed_workflow_generalize_is_not_reproposed_on_later_sweeps() {
+    let dir = tempdir().unwrap();
+    let store = Arc::new(Store::open(&dir.path().join("wf.lance")).await.unwrap());
+    let _ids = seed_sibling_cluster(&store).await;
+
+    let first = evolution_worker::sweep_once(&*store, &settings(), TENANT, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        first
+            .executed
+            .iter()
+            .filter(|e| e.op_kind == "workflow_generalize")
+            .count(),
+        1,
+        "first sweep mints the placeholder: {:?}",
+        first.executed
+    );
+
+    // Sources stay Active by design, so the detector re-emits the same
+    // proposal on the next sweep. The executed candidate must absorb it:
+    // no new candidate, no second placeholder.
+    let second = evolution_worker::sweep_once(&*store, &settings(), TENANT, false)
+        .await
+        .unwrap();
+    assert!(
+        second
+            .executed
+            .iter()
+            .all(|e| e.op_kind != "workflow_generalize"),
+        "second sweep must not re-mint the placeholder: {:?}",
+        second.executed
+    );
+    assert!(
+        second
+            .proposals
+            .iter()
+            .all(|p| p.op_kind != "workflow_generalize"),
+        "executed workflow_generalize must be suppressed at proposal time: {:?}",
+        second.proposals
+    );
+    let placeholders = store
+        .list_pending_review(TENANT)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.tags.iter().any(|t| t == "evolution:workflow"))
+        .count();
+    assert_eq!(
+        placeholders, 1,
+        "exactly one workflow placeholder in the review queue"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn anchorless_near_dups_still_merge_fail_open() {
     let dir = tempdir().unwrap();
