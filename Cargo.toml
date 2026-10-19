@@ -23,7 +23,7 @@ pgvector = { version = "0.4", default-features = false, features = ["sqlx"] }
 # LanceDB is the storage backend (on-disk Lance datasets) for both
 # reads and writes — reads go through the lancedb Rust API natively
 # (read_consistency_interval(0)). Single, unconditional storage path.
-lancedb = "0.37"
+lancedb = "0.38"
 # arrow-array must track lancedb's transitive arrow major. lancedb 0.37 is
 # still on arrow 58 (checked against its manifest: `arrow-array = "^58.0.0"`),
 # so this stays 58 even though arrow 59 exists — bumping it alone would leave
